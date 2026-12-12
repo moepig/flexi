@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"strconv"
 	"strings"
 )
@@ -187,13 +188,16 @@ func (r *Rule) UnmarshalJSON(b []byte) error {
 // number such as "500". A JSON null or empty input yields an error.
 func ParseNumber(raw []byte) (float64, error) {
 	raw = bytes.TrimSpace(raw)
+	if bytes.Equal(raw, []byte("null")) {
+		return 0, errors.New("expected number, got null")
+	}
 	if len(raw) >= 2 && raw[0] == '"' {
 		var s string
 		if err := json.Unmarshal(raw, &s); err != nil {
 			return 0, err
 		}
 		f, err := strconv.ParseFloat(strings.TrimSpace(s), 64)
-		if err != nil {
+		if err != nil || math.IsNaN(f) || math.IsInf(f, 0) {
 			return 0, fmt.Errorf("invalid numeric string %q", s)
 		}
 		return f, nil

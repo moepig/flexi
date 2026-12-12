@@ -2,8 +2,12 @@ package ruleset
 
 import (
 	"fmt"
+	"math"
 	"strings"
+	"time"
 )
+
+const maxDurationSeconds = math.MaxInt64 / int64(time.Second)
 
 // Validate performs semantic checks beyond JSON well-formedness.
 func (rs *RuleSet) Validate() error {
@@ -149,12 +153,12 @@ func (rs *RuleSet) Validate() error {
 		}
 	}
 
-	if rs.AcceptanceTimeoutSeconds < 0 {
-		return fmt.Errorf("%w: acceptanceTimeoutSeconds must be >= 0", ErrInvalidRuleSet)
+	if rs.AcceptanceTimeoutSeconds < 0 || int64(rs.AcceptanceTimeoutSeconds) > maxDurationSeconds {
+		return fmt.Errorf("%w: acceptanceTimeoutSeconds must be between 0 and %d", ErrInvalidRuleSet, maxDurationSeconds)
 	}
 
-	if rs.RequestTimeoutSeconds < 0 {
-		return fmt.Errorf("%w: requestTimeoutSeconds must be >= 0", ErrInvalidRuleSet)
+	if rs.RequestTimeoutSeconds < 0 || int64(rs.RequestTimeoutSeconds) > maxDurationSeconds {
+		return fmt.Errorf("%w: requestTimeoutSeconds must be between 0 and %d", ErrInvalidRuleSet, maxDurationSeconds)
 	}
 
 	for i, exp := range rs.Expansions {
@@ -167,8 +171,11 @@ func (rs *RuleSet) Validate() error {
 		if len(exp.Steps) == 0 {
 			return fmt.Errorf("%w: expansions[%d] has no steps", ErrInvalidRuleSet, i)
 		}
-		for j := 1; j < len(exp.Steps); j++ {
-			if exp.Steps[j].WaitTimeSeconds < exp.Steps[j-1].WaitTimeSeconds {
+		for j, step := range exp.Steps {
+			if step.WaitTimeSeconds < 0 || int64(step.WaitTimeSeconds) > maxDurationSeconds {
+				return fmt.Errorf("%w: expansions[%d].steps[%d] waitTimeSeconds must be between 0 and %d", ErrInvalidRuleSet, i, j, maxDurationSeconds)
+			}
+			if j > 0 && step.WaitTimeSeconds < exp.Steps[j-1].WaitTimeSeconds {
 				return fmt.Errorf("%w: expansions[%d].steps must be ordered by waitTimeSeconds", ErrInvalidRuleSet, i)
 			}
 		}

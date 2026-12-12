@@ -3,7 +3,9 @@ package flexi
 import (
 	"errors"
 	"fmt"
+	"math"
 	"testing"
+	"time"
 
 	"github.com/moepig/flexi/internal/ruleset"
 )
@@ -217,5 +219,61 @@ func TestCompoundForwardReferenceAndCycle(t *testing.T) {
 	cycle := `[{"name":"a","type":"compound","statement":"and(b,b)"},{"name":"b","type":"compound","statement":"and(a,a)"}]`
 	if _, err := New([]byte(fmt.Sprintf(base, cycle))); !errors.Is(err, ruleset.ErrInvalidRuleSet) {
 		t.Fatalf("cycle: %v", err)
+	}
+}
+
+func TestDistanceLimitsAtConstruction(t *testing.T) {
+	const body = `{"ruleLanguageVersion":"1.0",
+		"teams":[{"name":"all","minPlayers":1,"maxPlayers":2}],
+		"playerAttributes":[{"name":"skill","type":"number"}],
+		"rules":[{"name":"skillGap","type":"batchDistance","batchAttribute":"skill","maxDistance":%s}],
+		"expansions":[{"target":"rules[skillGap].maxDistance","steps":[{"waitTimeSeconds":1,"value":%s}]}]}`
+	for _, tc := range []struct {
+		value string
+		valid bool
+	}{
+		{`null`, false}, {`"NaN"`, false}, {`"+Inf"`, false}, {`"-Infinity"`, false},
+		{`0`, true}, {`"1.5"`, true},
+	} {
+		for _, path := range []string{"base", "expansion"} {
+			t.Run(path+"/"+tc.value, func(t *testing.T) {
+				base, step := "0", tc.value
+				if path == "base" {
+					base, step = tc.value, "2"
+				}
+				_, err := New([]byte(fmt.Sprintf(body, base, step)))
+				if tc.valid {
+					if err != nil {
+						t.Fatal(err)
+					}
+				} else if !errors.Is(err, ErrInvalidRuleSet) {
+					t.Fatalf("expected ErrInvalidRuleSet, got %v", err)
+				}
+			})
+		}
+	}
+}
+
+func TestRuleTimeBounds(t *testing.T) {
+	const body = `{"ruleLanguageVersion":"1.0","teams":[{"name":"all","minPlayers":1,"maxPlayers":2}],%s}`
+	for name, field := range map[string]string{
+		"request":    `"requestTimeoutSeconds":%d`,
+		"acceptance": `"acceptanceRequired":true,"acceptanceTimeoutSeconds":%d`,
+		"expansion":  `"expansions":[{"target":"teams[all].minPlayers","steps":[{"waitTimeSeconds":%d,"value":1}]}]`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			const maxSeconds = int64(math.MaxInt64) / int64(time.Second)
+			limit := min(maxSeconds, int64(math.MaxInt))
+			for _, seconds := range []int64{-1, 0, limit, limit + 1} {
+				_, err := New([]byte(fmt.Sprintf(body, fmt.Sprintf(field, seconds))))
+				if seconds < 0 || seconds > limit {
+					if !errors.Is(err, ErrInvalidRuleSet) {
+						t.Errorf("%d seconds: expected ErrInvalidRuleSet, got %v", seconds, err)
+					}
+				} else if err != nil {
+					t.Errorf("%d seconds: %v", seconds, err)
+				}
+			}
+		})
 	}
 }

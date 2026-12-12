@@ -1,7 +1,9 @@
 package ruleset
 
 import (
+	"encoding/json"
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -309,4 +311,24 @@ func TestParse_DuplicateNamesRejected(t *testing.T) {
 			assert.True(t, errors.Is(err, ErrInvalidRuleSet), "err: %v", err)
 		})
 	}
+}
+
+func FuzzParseNumber(f *testing.F) {
+	for _, raw := range []string{"null", `"NaN"`, `"Infinity"`, "0", "-1.2e3", `" 500 "`, "1e999", "[]"} {
+		f.Add(raw)
+	}
+	f.Fuzz(func(t *testing.T, raw string) {
+		n, err := ParseNumber([]byte(raw))
+		if err != nil {
+			return
+		}
+		if strings.TrimSpace(raw) == "null" {
+			t.Fatal("accepted null as a number")
+		}
+		encoded, err := json.Marshal(n)
+		require.NoError(t, err)
+		roundTrip, err := ParseNumber(encoded)
+		require.NoError(t, err)
+		require.Equal(t, n, roundTrip)
+	})
 }

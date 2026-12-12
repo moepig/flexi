@@ -16,10 +16,7 @@ func validateExpansions(rs *ruleset.RuleSet) error {
 		if err := expansion.ValidateTarget(rs, exp.Target); err != nil {
 			return fmt.Errorf("%w: expansions[%d]: %v", ErrInvalidRuleSet, i, err)
 		}
-		for j, step := range exp.Steps {
-			if step.WaitTimeSeconds < 0 {
-				return fmt.Errorf("%w: expansions[%d].steps[%d] waitTimeSeconds must be >= 0", ErrInvalidRuleSet, i, j)
-			}
+		for _, step := range exp.Steps {
 			times = append(times, step.WaitTimeSeconds)
 		}
 	}
