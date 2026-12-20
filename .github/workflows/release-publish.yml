@@ -1,0 +1,63 @@
+name: Release publish
+
+on:
+  workflow_call:
+    inputs:
+      mode:
+        type: string
+        required: true
+      tag:
+        type: string
+        required: true
+      sha:
+        type: string
+        required: true
+      previous:
+        type: string
+        required: true
+      version:
+        type: string
+        required: true
+    outputs:
+      decision:
+        value: ${{ jobs.publish.outputs.decision }}
+      reason:
+        value: ${{ jobs.publish.outputs.reason }}
+      url:
+        value: ${{ jobs.publish.outputs.url }}
+
+permissions: {}
+
+env:
+  MODE: ${{ inputs.mode }}
+  TAG: ${{ inputs.tag }}
+  SHA: ${{ inputs.sha }}
+  PREVIOUS: ${{ inputs.previous }}
+  VERSION: ${{ inputs.version }}
+
+jobs:
+  test:
+    permissions:
+      contents: read
+    uses: ./.github/workflows/test.yaml
+
+  publish:
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: read
+    outputs:
+      decision: ${{ steps.publish.outputs.decision }}
+      reason: ${{ steps.publish.outputs.reason }}
+      url: ${{ steps.publish.outputs.url }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ inputs.sha }}
+          fetch-depth: 0
+      - id: publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -B .github/release/publish.py

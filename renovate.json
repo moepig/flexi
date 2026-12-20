@@ -102,6 +102,20 @@
       "matchUpdateTypes": [
         "minor"
       ]
+    },
+    {
+      "automerge": true,
+      "matchDatasources": [
+        "golang-version",
+        "dotnet-version"
+      ],
+      "matchManagers": [
+        "gomod",
+        "nuget"
+      ],
+      "matchUpdateTypes": [
+        "patch"
+      ]
     }
   ],
   "platformAutomerge": true,
