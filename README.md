@@ -442,6 +442,8 @@ go test ./... -race
 
 Each layer (rule set parser, expression evaluator, rule evaluators, expansions, algorithm, queue) has its own unit tests. End-to-end scenarios driven through the public API live in `examples_test.go`. Tests use [stretchr/testify](https://github.com/stretchr/testify).
 
+See [CI and releases](docs/ci/README.md) for required checks, release requests from other repositories and Go module publication.
+
 ## License
 
 See `LICENSE` for license terms.
