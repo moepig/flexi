@@ -15,12 +15,12 @@ After a successful run, download the artifact named release-result-1 for the fir
 
 ## Workflows inside this repository
 
-Release uses workflow_call to run the planning, publication and test jobs within the same Actions run. The external caller only needs the run ID for Release.
+Release plans the version in its first job and uses workflow_call for publication and tests. The external caller only needs the run ID for Release.
 
 | Workflow | Trigger or caller | Responsibility |
 | --- | --- | --- |
 | [Test](../../.github/workflows/test.yaml) | Pull requests, pushes to main and calls from Release publish | Run the release script tests and the Go suite under the required check Tests |
-| [Release plan](../../.github/workflows/release-plan.yml) | Release via workflow_call | Read tags, GitHub Releases and merged PRs, then return the previous version, decision, reason and proposed version |
+| [Release](../../.github/workflows/release.yml) | Dispatch on main or push of a new version tag | Read tags, GitHub Releases and merged PRs, then return the previous version, decision, reason and proposed version |
 | [Release publish](../../.github/workflows/release-publish.yml) | Release via workflow_call for a candidate outside check mode | Call Test, recheck the tag and release history, create the tag when needed and publish a GitHub Release |
 
 Test runs Go from [go.mod](../../go.mod) and requires at least one passing Go test in the log. A [Renovate](../../renovate.json) PR goes through the same check as any other PR. Merging it runs Test on main.

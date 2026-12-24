@@ -20,7 +20,7 @@ class ReleaseTests(unittest.TestCase):
             self.enterContext(patch.object(module, "ancestor", return_value=True))
             self.enterContext(patch.object(module, "history", return_value=({}, PREVIOUS, set(), {PREVIOUS})))
             self.enterContext(patch.object(module, "api", side_effect=AssertionError("Unexpected API call")))
-            self.enterContext(patch.object(module, "run", side_effect=AssertionError("Unexpected command")))
+        self.enterContext(patch.object(plan, "run", side_effect=AssertionError("Unexpected command")))
 
     def test_check_and_weekly_agree(self):
         for mode in ("check", "weekly"):
@@ -54,12 +54,16 @@ class ReleaseTests(unittest.TestCase):
             self.assertEqual(output.call_args.kwargs["decision"], "skipped")
             api.assert_called_once_with("git/ref/heads/main")
 
-    def test_reject_changed_tag_or_asset(self):
+    def test_reject_changed_tag(self):
         with patch.object(publish, "api", return_value={"object": {"type": "commit", "sha": BASE}}):
             with self.assertRaisesRegex(ValueError, "Tag target changed"):
                 publish.verify_tag(VERSION, SHA)
-        with self.assertRaisesRegex(ValueError, "mismatched asset"):
-            publish.verify_uploads({"assets": [{"name": "file", "digest": "old"}]}, {"file": "new"})
+
+    def test_reject_draft_with_assets(self):
+        draft = dict(draft=True, target_commitish=SHA, body="Source commit: " + SHA, assets=[{"name": "file"}])
+        publish.history.return_value = ({VERSION: draft}, PREVIOUS, {VERSION}, {PREVIOUS, VERSION})
+        with patch.object(publish, "verify_tag"), self.assertRaisesRegex(ValueError, "Draft does not match"):
+            publish.publish("patch", "", SHA, VERSION, PREVIOUS)
 
     def test_compatible_versions(self):
         self.assertTrue(impact.compatible("1.1.0", "1.2.0", False))

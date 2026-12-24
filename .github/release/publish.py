@@ -1,9 +1,8 @@
 """Recheck release state after the read-only build. Never replace an existing asset."""
 
 import os
-from pathlib import Path
 
-from plan import ancestor, api, bump, commit, history, output, require, run, stable, valid_tag
+from plan import ancestor, api, bump, commit, history, output, require, stable, valid_tag
 
 
 def verify_tag(version, sha):
@@ -20,13 +19,6 @@ def draft_for(version, sha, previous, notes):
     body = api("releases/generate-notes", "POST", **data)["body"]
     return api("releases", "POST", tag_name=version, target_commitish=sha, name=version,
                draft=True, prerelease=not stable(version), body=body + "\n\n" + notes)
-
-
-def verify_uploads(release, hashes):
-    existing = {asset["name"]: asset["digest"] for asset in release["assets"]}
-    for name, digest in existing.items():
-        require(name in hashes and hashes[name] == digest, "Unexpected or mismatched asset: " + name)
-    return hashes.keys() - existing.keys()
 
 
 def publish(mode, tag, sha, version, previous):
@@ -49,24 +41,20 @@ def publish(mode, tag, sha, version, previous):
         return output(decision="skipped", reason="main advanced during the build", url="")
 
     notes = "Source commit: " + sha
-    hashes = {}
     if version not in tags:
         api("git/refs", "POST", ref="refs/tags/" + version, sha=sha)
         verify_tag(version, sha)
 
     if release:
-        require(release["target_commitish"] == sha and release["body"].endswith(notes),
+        require(release["target_commitish"] == sha and release["body"].endswith(notes) and not release["assets"],
                 "Draft does not match the verified build")
     else:
         release = draft_for(version, sha, previous, notes)
-    missing = verify_uploads(release, hashes)
     path = "releases/" + str(release["id"])
-    if missing:
-        run("gh", "release", "upload", version, *(str(Path("distribution") / f) for f in sorted(missing)))
     current = api(path)
     require(current["draft"] and current["tag_name"] == version and
-            current["body"].endswith(notes) and not verify_uploads(current, hashes),
-            "Draft changed or upload incomplete")
+            current["body"].endswith(notes) and not current["assets"],
+            "Draft changed or contains unexpected assets")
     verify_tag(version, sha)
     make_latest = stable(version) and (not previous or stable(version) > stable(previous))
     published = api(path, "PATCH", draft=False, prerelease=not stable(version),
