@@ -25,7 +25,7 @@ Release plans the version in its first job and uses workflow_call for publicatio
 
 Test runs Go from [go.mod](../../go.mod) and requires at least one passing Go test in the log. A [Renovate](../../renovate.json) PR goes through the same check as any other PR. Merging it runs Test on main.
 
-The [planner](../../.github/release/plan.py) compares the entire change since the highest stable GitHub Release. The [module comparison](../../.github/release/impact.py) uses the declared requirements and Go toolchain in go.mod. A change to the module set, a source change or an incompatible version requires review. A change to go.sum alone with the same requirements and toolchain does not warrant a release.
+The [planner](../../.github/release/plan.py) compares the entire change since the highest stable GitHub Release. The [module comparison](../../.github/release/impact.py) uses the declared requirements and Go toolchain in go.mod. Compatible updates to indirect and test dependencies also qualify. A change to the module set, a source change or an incompatible version requires review. A change to go.sum alone with the same requirements and toolchain does not warrant a release.
 
 ## Maintainer actions
 
@@ -37,4 +37,4 @@ gh workflow run release.yml --ref main -f mode=check
 
 A human maintainer can select patch, minor or major in Actions → Release on main after reviewing the diff. Bot requests for these modes are rejected. For a first release or a specific version, push a new version tag such as v1.0.0 on a tested commit in the history of main. A tag push runs Release in tag mode.
 
-The tag identifies the Go module version. Test the commit before pushing a tag because consumers can resolve the module as soon as the tag is available. The [publication step](../../.github/release/publish.py) uses this repository's contents write permission. It publishes release notes and the source commit without attaching binary archives. If publication fails, inspect the original run, tag target and draft before retrying. Never move a published module tag.
+The tag identifies the Go module version. Test the commit before pushing a tag because consumers can resolve the module as soon as the tag is available. The [publication step](../../.github/release/publish.py) uses this repository's contents write permission. It publishes release notes and the source commit without attaching binary archives. If publication stops after creating a tag or draft, check the original commit and complete the release manually. Never move a published module tag.

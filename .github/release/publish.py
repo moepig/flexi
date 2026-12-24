@@ -1,67 +1,51 @@
-"""Recheck release state after the read-only build. Never replace an existing asset."""
+"""Publish a new release. An unfinished publication requires manual recovery."""
 
+import json
 import os
 
-from plan import ancestor, api, bump, commit, history, output, require, stable, valid_tag
+from plan import output, require, run, stable, target
 
 
 def verify_tag(version, sha):
-    obj = api("git/ref/tags/" + version)["object"]
-    while obj["type"] == "tag":
-        obj = api("git/tags/" + obj["sha"])["object"]
-    require(obj["type"] == "commit" and obj["sha"] == sha, "Tag target changed")
+    actual = run("gh", "api", "repos/{owner}/{repo}/commits/refs/tags/" + version, "--jq", ".sha")
+    require(actual == sha, "Tag target changed")
 
 
-def draft_for(version, sha, previous, notes):
-    data = dict(tag_name=version, target_commitish=sha)
-    if previous and stable(version) and stable(version) > stable(previous):
-        data["previous_tag_name"] = previous
-    body = api("releases/generate-notes", "POST", **data)["body"]
-    return api("releases", "POST", tag_name=version, target_commitish=sha, name=version,
-               draft=True, prerelease=not stable(version), body=body + "\n\n" + notes)
+def verify_draft(version, sha, notes):
+    draft = json.loads(run("gh", "release", "view", version, "--json", "isDraft,targetCommitish,body,assets"))
+    require(draft["isDraft"] and draft["targetCommitish"] == sha and
+            draft["body"].replace("\r\n", "\n").startswith(notes) and
+            not draft["assets"],
+            "Draft or uploaded assets differ from the verified build")
 
 
 def publish(mode, tag, sha, version, previous):
-    require(valid_tag(version) and commit("HEAD") == sha and ancestor(sha, "origin/main"),
-            "Invalid release target")
-    require((mode == "tag" and version == tag) or
-            (mode in ("weekly", "major", "minor", "patch") and previous and
-             version == bump(previous, mode) and ancestor("refs/tags/" + previous, sha)),
-            "Invalid release request")
-    releases, latest, pending, tags = history()
-    release = releases.get(version)
-    if version in tags:
-        verify_tag(version, sha)
-    else:
-        require(mode != "tag" and not release, "Expected tag is missing")
-    if release and not release["draft"]:
-        return output(decision="skipped", reason="Version already published", url="")
-    require(latest == previous and not pending - {version}, "Release history changed during build")
-    if mode == "weekly" and api("git/ref/heads/main")["object"]["sha"] != sha:
-        return output(decision="skipped", reason="main advanced during the build", url="")
+    require(mode != "check" and version, "Invalid release request")
+    require(target(mode, tag, sha) == (previous, version), "Release history changed during build")
+    if mode == "weekly":
+        main = run("gh", "api", "repos/{owner}/{repo}/git/ref/heads/main", "--jq", ".object.sha")
+        if main != sha:
+            return output(decision="skipped", reason="main advanced during the build", url="")
 
     notes = "Source commit: " + sha
-    if version not in tags:
-        api("git/refs", "POST", ref="refs/tags/" + version, sha=sha)
-        verify_tag(version, sha)
-
-    if release:
-        require(release["target_commitish"] == sha and release["body"].endswith(notes) and not release["assets"],
-                "Draft does not match the verified build")
-    else:
-        release = draft_for(version, sha, previous, notes)
-    path = "releases/" + str(release["id"])
-    current = api(path)
-    require(current["draft"] and current["tag_name"] == version and
-            current["body"].endswith(notes) and not current["assets"],
-            "Draft changed or contains unexpected assets")
+    if mode != "tag":
+        run("gh", "api", "repos/{owner}/{repo}/git/refs", "-f", "ref=refs/tags/" + version, "-f", "sha=" + sha)
     verify_tag(version, sha)
-    make_latest = stable(version) and (not previous or stable(version) > stable(previous))
-    published = api(path, "PATCH", draft=False, prerelease=not stable(version),
-                    make_latest="true" if make_latest else "false")
-    require(not published["draft"] and published["tag_name"] == version, "Publication failed")
-    output(decision="published", reason="Published verified release", url=published["html_url"])
+
+    newest = bool(stable(version) and (not previous or stable(version) > stable(previous)))
+    flags = ["--notes-start-tag", previous] if previous and newest else []
+    if not stable(version):
+        flags.append("--prerelease")
+    run("gh", "release", "create", version, "--draft", "--verify-tag", "--target", sha,
+        "--title", version, "--generate-notes", "--notes", notes, *flags)
+
+    verify_draft(version, sha, notes)
+    verify_tag(version, sha)
+    run("gh", "release", "edit", version, "--draft=false", "--latest=" + str(newest).lower())
+    release = json.loads(run("gh", "release", "view", version, "--json", "isDraft,isPrerelease,url"))
+    require(not release["isDraft"] and release["isPrerelease"] == (not stable(version)), "Publication failed")
+    output(decision="published", reason="Published verified release", url=release["url"])
 
 
 if __name__ == "__main__":
-    publish(*(os.environ[key] for key in ("MODE", "TAG", "SHA", "VERSION", "PREVIOUS")))
+    publish(*(os.environ[key] for key in ("MODE", "TAG", "GITHUB_SHA", "VERSION", "PREVIOUS")))

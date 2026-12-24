@@ -46,5 +46,5 @@ def compare(base, sha, files):
         if old[key] != version and not compatible(old[key], version):
             return "manual", "Incompatible or unknown module update"
     if old != new or old_sdk != sdk:
-        return "candidate", "Distribution dependencies changed"
-    return "skipped", "Distribution dependencies unchanged"
+        return "candidate", "Compatible dependency update"
+    return "skipped", "Dependency versions unchanged"
